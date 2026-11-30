@@ -4,7 +4,7 @@
     "builder": "NIXPACKS"
   },
   "deploy": {
-    "startCommand": "python -m gym_support.server",
+    "startCommand": "uvicorn gym_support.server:app --host 0.0.0.0 --port ${PORT:-8000} --app-dir src",
     "restartPolicyType": "ON_FAILURE"
   }
 }
