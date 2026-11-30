@@ -28,3 +28,11 @@ build/
 
 # Claude Code (local settings / session data)
 .claude/
+
+# Models
+*.onnx
+*.onnx.json
+
+# Vercel
+.vercel
+.env*

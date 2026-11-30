@@ -18,6 +18,14 @@ Handoff tools (in ``tools.py``) move control between these nodes via
 
 from __future__ import annotations
 
+import os
+from dotenv import find_dotenv, load_dotenv
+
+load_dotenv(find_dotenv(usecwd=True))
+
+if os.getenv("GEMINI_API_KEY") and not os.getenv("GOOGLE_API_KEY"):
+    os.environ["GOOGLE_API_KEY"] = os.getenv("GEMINI_API_KEY")
+
 from langchain.agents import AgentState, create_agent
 from langchain.chat_models import init_chat_model
 from langchain.messages import AIMessage
@@ -27,7 +35,20 @@ from typing_extensions import NotRequired
 
 from . import prompts, tools
 
-MODEL = "anthropic:claude-sonnet-4-6"
+
+def _resolve_model():
+    explicit = os.getenv("CHAT_MODEL")
+    if explicit:
+        return init_chat_model(explicit)
+    if os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"):
+        return init_chat_model("google_genai:gemini-3.5-flash-lite")
+    if os.getenv("GROQ_API_KEY"):
+        return init_chat_model("groq:llama-3.3-70b-versatile")
+    if os.getenv("ANTHROPIC_API_KEY"):
+        return init_chat_model("anthropic:claude-sonnet-4-6")
+    if os.getenv("OPENAI_API_KEY"):
+        return init_chat_model("openai:gpt-4o-mini")
+    return init_chat_model("google_genai:gemini-3.5-flash-lite")
 
 
 class GymSupportState(AgentState):
@@ -37,7 +58,7 @@ class GymSupportState(AgentState):
 
 
 def _build_agents():
-    model = init_chat_model(MODEL)
+    model = _resolve_model()
 
     triage_agent = create_agent(
         model,
@@ -74,15 +95,7 @@ _TRANSFER_PREFIX = "transfer_to_"
 
 
 def _derive_active_agent(messages) -> str:
-    """Recover 'where are we' from the transcript instead of from saved state.
-
-    Each handoff leaves a ``transfer_to_<node>`` tool call in the history; the
-    most recent one names the agent that currently owns the conversation, and
-    the target node name is exactly the suffix of the tool name. Reading it back
-    from the messages means routing works whether or not a checkpointer is
-    holding side-state — which is what lets the voice path run statelessly (its
-    LLMContext is the only memory) while the text server keeps its checkpointer.
-    """
+    """Recover 'where are we' from the transcript instead of from saved state."""
     for msg in reversed(messages):
         for call in getattr(msg, "tool_calls", None) or []:
             if call["name"].startswith(_TRANSFER_PREFIX):
@@ -91,14 +104,7 @@ def _derive_active_agent(messages) -> str:
 
 
 def build_graph(checkpointer=None):
-    """Compile and return the gym support graph.
-
-    Pass a checkpointer (e.g. ``InMemorySaver``) for the text server, which
-    persists state per ``thread_id`` and sends only the new message each turn.
-    Pass nothing for the voice path: it's stateless (Pipecat's ``LLMContext`` is
-    the source of truth and the full history is sent every turn), which keeps
-    barge-in correct. Routing is recovered from the transcript either way.
-    """
+    """Compile and return the gym support graph."""
     triage_agent, cancellation_agent, credits_agent, booking_agent = _build_agents()
 
     agents = {
@@ -110,8 +116,6 @@ def build_graph(checkpointer=None):
 
     def make_node(agent):
         def node(state: GymSupportState):
-            # The sub-agent runs its own tool loop; a handoff tool inside it
-            # escapes to the parent graph via Command.PARENT.
             return agent.invoke(state)
 
         return node

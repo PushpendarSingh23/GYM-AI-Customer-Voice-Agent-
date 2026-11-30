@@ -1,0 +1,14 @@
+.venv
+.venv/
+__pycache__/
+*.py[cod]
+.git
+.git/
+.env
+.env.*
+*.onnx
+*.onnx.json
+start_text_chat.bat
+start_voice_bot.bat
+pyproject.toml
+uv.lock

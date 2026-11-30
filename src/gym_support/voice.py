@@ -8,24 +8,20 @@ pipeline:
 The ``LLM`` stage is ``LangGraphLLMService``: it runs our whole graph as the
 brain, so going voice doesn't change the agent — it wraps it. The rest of the
 pipeline (transport, STT, TTS, Silero VAD, context aggregators) is stock Pipecat.
-
-Also wired up: **conversation recording** — the whole session captured as a
-stereo WAV (user left / bot right) and saved to disk for later review. The
-graph's own model/tool calls are traced to LangSmith automatically via the
-``LANGSMITH_TRACING`` env var (see ``graph.py`` / ``.env.example``) — no
-custom tracing plumbing needed here.
-
-Run it (opens a browser client via Pipecat's dev runner):
-
-    uv run python -m gym_support.voice
-
-Needs ``OPENAI_API_KEY`` (STT + TTS) in ``.env``, plus the agent's model key
-(``ANTHROPIC_API_KEY`` by default).
 """
 
 from __future__ import annotations
 
+import io
 import os
+import sys
+
+if sys.platform == "win32":
+    if hasattr(sys.stdout, "buffer"):
+        sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "buffer"):
+        sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+
 import tempfile
 import uuid
 import wave
@@ -45,8 +41,6 @@ from pipecat.processors.aggregators.llm_response_universal import (
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.runner.types import RunnerArguments
 from pipecat.runner.utils import create_transport
-from pipecat.services.openai.stt import OpenAISTTService
-from pipecat.services.openai.tts import OpenAITTSService
 from pipecat.transports.base_transport import BaseTransport, TransportParams
 from pipecat.workers.runner import WorkerRunner
 
@@ -65,19 +59,30 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments) -> Non
     recording_path = os.path.join(tempfile.gettempdir(), f"langgym-{conversation_id}.wav")
     audiobuffer = AudioBufferProcessor(num_channels=2)
 
-    # --- Speech in -----------------------------------------------------------
-    stt = OpenAISTTService(api_key=os.getenv("OPENAI_API_KEY"))
+    # --- Voice Engine selection (OpenAI or 100% Free Local Whisper + Piper) ---
+    openai_key = os.getenv("OPENAI_API_KEY", "").strip()
+    use_local_voice = os.getenv("VOICE_ENGINE", "local").lower() == "local" or not openai_key
+
+    if use_local_voice:
+        logger.info("Using Free Local Voice Engine (Whisper STT + Piper TTS)")
+        from pipecat.services.whisper.stt import WhisperSTTService
+        from pipecat.services.piper.tts import PiperTTSService
+
+        stt = WhisperSTTService(settings=WhisperSTTService.Settings(model="tiny"))
+        tts = PiperTTSService(settings=PiperTTSService.Settings(voice="en_US-lessac-medium"))
+    else:
+        logger.info("Using OpenAI Voice Engine")
+        from pipecat.services.openai.stt import OpenAISTTService
+        from pipecat.services.openai.tts import OpenAITTSService
+
+        stt = OpenAISTTService(api_key=openai_key)
+        tts = OpenAITTSService(
+            api_key=openai_key,
+            settings=OpenAITTSService.Settings(voice="alloy"),
+        )
 
     # --- LLM: our LangGraph runs as the brain (see langgraph_llm_service.py) -
-    # No api_key here: this service makes no provider API calls of its own —
-    # the graph does its own model calls (ANTHROPIC_API_KEY, read in graph.py).
     llm = LangGraphLLMService(graph=build_graph())
-
-    # --- Speech out ----------------------------------------------------------
-    tts = OpenAITTSService(
-        api_key=os.getenv("OPENAI_API_KEY"),
-        settings=OpenAITTSService.Settings(voice="alloy"),
-    )
 
     # The context is the conversation's single source of truth. The user
     # aggregator also carries Silero VAD, which delimits turns and enables
