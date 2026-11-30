@@ -96,7 +96,7 @@ def main() -> None:
     """Console entry point: `pipecat-langgraph-example`."""
     import uvicorn
 
-    host = os.getenv("HOST", "127.0.0.1")
+    host = os.getenv("HOST", "0.0.0.0")
     port = int(os.getenv("PORT", "8000"))
     print(f"\n  LangGym Support running at http://{host}:{port}\n")
     uvicorn.run(app, host=host, port=port)
