@@ -1,8 +1,9 @@
 # Gym AI Customer Voice Agent — Multi-Agent Support Bot
 
-A multi-agent customer-support system for a fitness facility, built with **LangChain / LangGraph** multi-agent **handoffs**, traced with **LangSmith**, and served as both a **live production web chat** on Vercel and a local real-time **Pipecat voice bot** from the same state graph.
+A multi-agent customer-support system for a fitness facility, built with **LangChain / LangGraph** multi-agent **handoffs**, traced with **LangSmith**, and served across **Railway** (persistent production deployment) and **Vercel** (serverless deployment) as well as a local real-time **Pipecat voice bot** from the same state graph.
 
-🌐 **Live Production URL:** [https://gym-ai-customer-voice-agent.vercel.app](https://gym-ai-customer-voice-agent.vercel.app)
+🌐 **Live Railway Production URL:** [https://gym-ai-customer-voice-agent-production.up.railway.app](https://gym-ai-customer-voice-agent-production.up.railway.app)  
+🌐 **Live Vercel Production URL:** [https://gym-ai-customer-voice-agent.vercel.app](https://gym-ai-customer-voice-agent.vercel.app)
 
 It demonstrates the **"agents as graph nodes"** pattern: a **triage** front desk plus three specialists — **cancellation**, **credits**, and **booking** — each a distinct node in the graph. The customer stays "inside" a specialist across turns because the active agent is stored in state.
 
@@ -61,10 +62,17 @@ All data is mocked in-process (`mock_data.py`). There is no external database de
 
 ## 🚀 Live Production Deployment
 
-The project is deployed on **Vercel** serverless functions with zero recurring cost.
+### 1. Railway (Persistent Container Deployment)
+- **Production Web Application:** [https://gym-ai-customer-voice-agent-production.up.railway.app](https://gym-ai-customer-voice-agent-production.up.railway.app)
+- **API Endpoint:** `POST https://gym-ai-customer-voice-agent-production.up.railway.app/chat`
+- **Architecture:** Continuous background process running FastAPI on Uvicorn via Nixpacks builder. Automatically syncs with GitHub `main`.
 
+### 2. Vercel (Serverless Function Deployment)
 - **Production Web Application:** [https://gym-ai-customer-voice-agent.vercel.app](https://gym-ai-customer-voice-agent.vercel.app)
 - **API Endpoint:** `POST https://gym-ai-customer-voice-agent.vercel.app/chat`
+- **Architecture:** Zero-cost serverless lambda deployment with lightweight dependency tree.
+
+### API Request & Response Format
 - **Request Format:**
   ```json
   {
@@ -79,13 +87,6 @@ The project is deployed on **Vercel** serverless functions with zero recurring c
     "active_agent": "credits"
   }
   ```
-
-### Redeploying to Vercel
-
-To redeploy new changes to production using Vercel CLI:
-```bash
-vercel deploy --prod -y
-```
 
 ---
 
